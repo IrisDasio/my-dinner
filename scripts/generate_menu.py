@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "output"
 IMAGE_DIR = ROOT / "assets" / "daily"
-TEXT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+TEXT_MODEL = "@cf/zai-org/glm-4.7-flash"
 IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 SEOUL = ZoneInfo("Asia/Seoul")
 
@@ -57,6 +57,83 @@ def call_workers_ai(account_id: str, api_key: str, model: str, payload: dict) ->
     return api_post(url, api_key, payload)
 
 
+def extract_text(result: dict) -> str:
+    """Normalize the response shapes returned by Workers AI text models."""
+    response = result.get("response")
+    if isinstance(response, str) and response.strip():
+        return response.strip()
+
+    choices = result.get("choices", [])
+    if isinstance(choices, list) and choices:
+        choice = choices[0] if isinstance(choices[0], dict) else {}
+        text = choice.get("text")
+        if isinstance(text, str) and text.strip():
+            return text.strip()
+
+        message = choice.get("message", {})
+        if isinstance(message, dict):
+            content = message.get("content")
+            if isinstance(content, str) and content.strip():
+                return content.strip()
+
+    return ""
+
+
+def is_valid_recommendation(text: str) -> bool:
+    """Reject empty or obviously corrupted/repetitive model output."""
+    if not text or len(text) < 100:
+        return False
+    if not any("\\uac00" <= char <= "\\ud7a3" for char in text):
+        return False
+    # The previous model incident returned long runs of meaningless parenthetical tokens.
+    if re.search(r"(?:\\([^)]{1,24}\\)\\s*){8,}", text):
+        return False
+    words = re.findall(r"[가-힣A-Za-z0-9]{2,}", text)
+    if len(words) >= 20 and len(set(words)) / len(words) < 0.25:
+        return False
+    return True
+
+
+def generate_text_recommendation(
+    account_id: str, api_key: str, prompt: str
+) -> str:
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "당신은 한국어로 답변하는 실용적인 저녁 메뉴 큐레이터입니다. "
+                "요청한 형식에 맞춰 자연스럽고 일관된 Markdown을 작성하세요."
+            ),
+        },
+        {"role": "user", "content": prompt},
+    ]
+
+    for attempt in range(2):
+        text_result = call_workers_ai(
+            account_id,
+            api_key,
+            TEXT_MODEL,
+            {
+                "messages": messages,
+                "max_tokens": 1000,
+                "temperature": 0.5 if attempt == 0 else 0.3,
+            },
+        )
+        recommendation = extract_text(text_result)
+        if is_valid_recommendation(recommendation):
+            return recommendation
+
+        print(
+            f"Text model returned unusable output (attempt {attempt + 1}/2); "
+            "retrying once with a lower temperature.",
+            file=sys.stderr,
+        )
+
+    raise RuntimeError(
+        f"Text model returned unusable output after 2 attempts: {text_result}"
+    )
+
+
 def generate() -> None:
     account_id = os.environ.get("CF_ACCOUNT_ID", "").strip()
     api_key = os.environ.get("CF_API_KEY", "").strip()
@@ -87,15 +164,7 @@ def generate() -> None:
 - 마지막에는 오늘의 한 줄 추천평을 덧붙입니다.
 """.strip()
 
-    text_result = call_workers_ai(
-        account_id,
-        api_key,
-        TEXT_MODEL,
-        {"prompt": prompt, "max_tokens": 900, "temperature": 0.8},
-    )
-    recommendation = text_result.get("response", "")
-    if not isinstance(recommendation, str) or not recommendation.strip():
-        raise RuntimeError(f"Text model returned an empty response: {text_result}")
+    recommendation = generate_text_recommendation(account_id, api_key, prompt)
 
     image_prompt = (
         "Photorealistic editorial food photography of a beautifully plated "
