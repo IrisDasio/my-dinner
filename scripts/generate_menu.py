@@ -83,10 +83,10 @@ def is_valid_recommendation(text: str) -> bool:
     """Reject empty or obviously corrupted/repetitive model output."""
     if not text or len(text) < 100:
         return False
-    if not any("\\uac00" <= char <= "\\ud7a3" for char in text):
+    if not any("\uac00" <= char <= "\ud7a3" for char in text):
         return False
     # The previous model incident returned long runs of meaningless parenthetical tokens.
-    if re.search(r"(?:\\([^)]{1,24}\\)\\s*){8,}", text):
+    if re.search(r"(?:\([^)]{1,24}\)\s*){8,}", text):
         return False
     words = re.findall(r"[가-힣A-Za-z0-9]{2,}", text)
     if len(words) >= 20 and len(set(words)) / len(words) < 0.25:
