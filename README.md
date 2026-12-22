@@ -5,7 +5,7 @@ Cloudflare Workers AI가 매일 저녁 메뉴를 추천하고 음식 이미지�
 ## 동작 방식
 
 1. GitHub Actions가 매일 오전 9시(한국 시간)에 실행됩니다.
-2. Cloudflare Workers AI의 Gemma 4가 한국어 저녁 메뉴와 레시피를 작성합니다.
+2. Cloudflare Workers AI의 GLM-4.7-Flash가 한국어 저녁 메뉴와 레시피를 작성합니다.
 3. FLUX.1 schnell이 추천 메뉴를 바탕으로 음식 이미지를 생성합니다.
 4. 이미지를 `assets/daily/YYYY-MM-DD.jpg`에 커밋합니다.
 5. 해당 이미지와 추천 내용을 포함한 GitHub Issue를 생성합니다. 같은 날짜에 다시 실행하면 기존 Issue를 갱신합니다.
@@ -16,7 +16,7 @@ Cloudflare Workers AI가 매일 저녁 메뉴를 추천하고 음식 이미지�
 
 | 목적 | 모델 |
 | --- | --- |
-| 메뉴 추천 | `@cf/google/gemma-4-26b-a4b-it` |
+| 메뉴 추천 | `@cf/zai-org/glm-4.7-flash` |
 | 이미지 생성 | `@cf/black-forest-labs/flux-1-schnell` |
 
 Workers AI Free 플랜은 하루 10,000 Neurons를 제공합니다. 텍스트 및 이미지 모델 호출은 같은 일일 할당량을 사용하며, 초과 시 요청이 실패할 수 있습니다.
