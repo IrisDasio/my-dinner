@@ -115,7 +115,10 @@ def generate_text_recommendation(
             TEXT_MODEL,
             {
                 "messages": messages,
-                "max_tokens": 1000,
+                # GLM-4.7-Flash enables reasoning by default. Disable it so the
+                # completion budget is spent on the user-facing recommendation.
+                "chat_template_kwargs": {"enable_thinking": False},
+                "max_completion_tokens": 1200,
                 "temperature": 0.5 if attempt == 0 else 0.3,
             },
         )
@@ -123,14 +126,28 @@ def generate_text_recommendation(
         if is_valid_recommendation(recommendation):
             return recommendation
 
+        choices = text_result.get("choices", [])
+        first_choice = choices[0] if choices and isinstance(choices[0], dict) else {}
+        usage = text_result.get("usage", {})
         print(
-            f"Text model returned unusable output (attempt {attempt + 1}/2); "
+            "Text model returned unusable final content "
+            f"(attempt {attempt + 1}/2, "
+            f"finish_reason={first_choice.get('finish_reason', 'unknown')}, "
+            f"completion_tokens={usage.get('completion_tokens', 'unknown')}); "
             "retrying once with a lower temperature.",
             file=sys.stderr,
         )
 
+    # Never include the raw model response here: reasoning fields must not be
+    # copied into Actions logs or published as the recommendation.
+    choices = text_result.get("choices", [])
+    first_choice = choices[0] if choices and isinstance(choices[0], dict) else {}
+    usage = text_result.get("usage", {})
     raise RuntimeError(
-        f"Text model returned unusable output after 2 attempts: {text_result}"
+        "Text model returned no valid final recommendation after 2 attempts "
+        f"(finish_reason={first_choice.get('finish_reason', 'unknown')}, "
+        f"completion_tokens={usage.get('completion_tokens', 'unknown')}, "
+        f"response_keys={','.join(sorted(text_result.keys()))})."
     )
 
 
