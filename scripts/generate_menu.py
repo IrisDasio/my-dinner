@@ -190,7 +190,7 @@ def publish() -> None:
     else:
         result = github_request(
             "POST", api_base, token,
-            {"title": title, "body": body, "labels": ["daily-menu"]},
+            {"title": title, "body": body},
         )
         print(f"Created issue: {result.get('html_url')}")
 
