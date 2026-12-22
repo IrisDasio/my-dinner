@@ -1,0 +1,62 @@
+name: Daily Dinner Recommendation
+
+on:
+  schedule:
+    # 매일 오전 9시 (Asia/Seoul, UTC+9)
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+    inputs:
+      preference:
+        description: "메뉴 추천 조건 (선택)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: daily-dinner-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  recommend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Generate menu and food image
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          MENU_PREFERENCE: ${{ inputs.preference }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python scripts/generate_menu.py
+
+      - name: Commit generated image
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/daily
+          if git diff --cached --quiet; then
+            echo "No image changes to commit."
+          else
+            git commit -m "chore: add daily dinner image ($(date -u +%F))"
+            git push
+          fi
+
+      - name: Publish GitHub Issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python scripts/generate_menu.py --publish
